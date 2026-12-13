@@ -14,6 +14,9 @@
   <!-- QRCode.js para generar el QR de sala -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
+  <!-- PeerJS (WebRTC P2P) para conectar celulares entre sí en GitHub Pages sin servidor -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
   <!-- Google Fonts: Plus Jakarta Sans, JetBrains Mono y Caveat -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -315,7 +318,7 @@
           <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">Unirse a una mesa existente</label>
           <div class="flex gap-2">
             <input id="input-room-code" type="text" maxlength="6" placeholder="CÓDIGO" class="w-1/2 bg-[#0b0f14] border border-white/10 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 text-center font-mono text-base font-bold uppercase tracking-widest text-emerald-400 placeholder-slate-600 outline-none" />
-            <button id="btn-join-room" type="button" class="w-1/2 py-2.5 px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 font-bold text-sm text-white transition">
+            <button id="btn-join-room" type="button" class="w-1/2 py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 font-extrabold text-sm text-slate-950 transition">
               Entrar a Sala
             </button>
           </div>
@@ -1339,6 +1342,134 @@
       return active.id === appState.localPlayerId || active.ownerDeviceId === appState.localPlayerId;
     }
 
+    // =========================================================================
+    // MOTOR P2P REAL-TIME (PEERJS) PARA CONECTAR CELULARES EN GITHUB PAGES
+    // =========================================================================
+    let p2pPeer = null;
+    let p2pIsHost = false;
+    let p2pHostConn = null;
+    let p2pClientConns = [];
+
+    function destroyP2P() {
+      try {
+        if (p2pHostConn) p2pHostConn.close();
+        p2pClientConns.forEach(c => c.close());
+        if (p2pPeer) p2pPeer.destroy();
+      } catch (_) {}
+      p2pPeer = null;
+      p2pHostConn = null;
+      p2pClientConns = [];
+      p2pIsHost = false;
+    }
+
+    function startP2PHost(roomCode) {
+      destroyP2P();
+      if (typeof Peer === 'undefined') return;
+      p2pIsHost = true;
+      const peerId = `KIBO-ALALAY-${roomCode.toUpperCase()}`;
+      p2pPeer = new Peer(peerId);
+
+      p2pPeer.on('open', () => {
+        showToast(`🟢 Sala ${roomCode} lista para recibir celulares por QR.`);
+      });
+
+      p2pPeer.on('connection', (conn) => {
+        p2pClientConns.push(conn);
+        conn.on('open', () => {
+          conn.send({ type: 'ROOM_STATE', payload: serializeRoomPayload() });
+        });
+        conn.on('data', (msg) => {
+          if (!msg || !msg.type) return;
+          if (msg.type === 'PLAYER_JOIN') {
+            const incoming = msg.player;
+            if (incoming && !appState.players.some(p => p.id === incoming.id)) {
+              const team = appState.config.teamMode === 'teams'
+                ? (appState.players.length % 2 === 0 ? 'A' : 'B')
+                : null;
+              appState.players.push({ ...incoming, team });
+              if (!document.getElementById('waiting-room-screen').classList.contains('hidden')) {
+                renderWaitingPlayers();
+              } else {
+                rebuildBoardsStructure();
+                renderGameUI();
+              }
+              showToast(`📲 ${incoming.name} se unió a la mesa`);
+              broadcastRoomState();
+            }
+          } else if (msg.type === 'CLIENT_STATE_UPDATE') {
+            applyRemoteRoomPayload(msg.payload);
+            // Reenviar al resto de celulares conectados
+            const out = { type: 'ROOM_STATE', payload: serializeRoomPayload() };
+            p2pClientConns.forEach(c => {
+              if (c !== conn && c.open) c.send(out);
+            });
+          }
+        });
+        conn.on('close', () => {
+          p2pClientConns = p2pClientConns.filter(c => c !== conn);
+        });
+      });
+
+      p2pPeer.on('error', (err) => {
+        console.warn('PeerJS Host error:', err);
+      });
+    }
+
+    function connectP2PClient(roomCode, playerPayload, asTV = false) {
+      destroyP2P();
+      if (typeof Peer === 'undefined') {
+        showToast('No se pudo cargar el módulo de red P2P.');
+        return;
+      }
+      p2pIsHost = false;
+      const hostPeerId = `KIBO-ALALAY-${roomCode.toUpperCase()}`;
+      p2pPeer = new Peer();
+
+      showToast(`Conectando con la mesa ${roomCode}...`);
+
+      p2pPeer.on('open', () => {
+        const conn = p2pPeer.connect(hostPeerId, { reliable: true });
+        p2pHostConn = conn;
+
+        const timeout = setTimeout(() => {
+          if (!conn.open) {
+            showToast(`No se encontró la sala ${roomCode} activa. Verifica que el anfitrión tenga la sala abierta.`);
+          }
+        }, 7000);
+
+        conn.on('open', () => {
+          clearTimeout(timeout);
+          if (!asTV && playerPayload) {
+            conn.send({ type: 'PLAYER_JOIN', player: playerPayload });
+          }
+          document.getElementById('display-room-code').textContent = roomCode;
+          const qrBox = document.getElementById('qrcode-box');
+          qrBox.innerHTML = '';
+          const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
+          if (typeof QRCode !== 'undefined') {
+            new QRCode(qrBox, { text: inviteUrl, width: 150, height: 150, colorDark: '#1c1917', colorLight: '#ffffff' });
+          }
+          switchScreen('waiting-room-screen');
+          showToast(asTV ? `📺 Pantalla Principal conectada a ${roomCode}` : `✅ Conectado a la mesa ${roomCode}`);
+        });
+
+        conn.on('data', (msg) => {
+          if (msg && msg.type === 'ROOM_STATE' && msg.payload) {
+            applyRemoteRoomPayload(msg.payload);
+          }
+        });
+
+        conn.on('close', () => {
+          showToast('Se cerró la conexión con el anfitrión de la sala.');
+        });
+      });
+
+      p2pPeer.on('error', (err) => {
+        console.warn('PeerJS Client error:', err);
+        showToast(`No se pudo conectar a la sala ${roomCode}. Revisa el código.`);
+      });
+    }
+
     function getLocalCupPlayer() {
       return appState.players.find(p => p.id === appState.localPlayerId) || getActivePlayer();
     }
@@ -2268,6 +2399,17 @@
         });
       }
 
+      // Sincronización P2P directa entre celulares (GitHub Pages)
+      if (!appState.isLocalSingleDevice && appState.roomCode) {
+        if (p2pIsHost) {
+          p2pClientConns.forEach(c => {
+            if (c.open) c.send({ type: 'ROOM_STATE', payload });
+          });
+        } else if (p2pHostConn && p2pHostConn.open) {
+          p2pHostConn.send({ type: 'CLIENT_STATE_UPDATE', payload });
+        }
+      }
+
       const ref = getRoomDocRef(appState.roomCode);
       if (ref && fbUser && !appState.isLocalSingleDevice) {
         try {
@@ -2352,7 +2494,7 @@
       soundEngine.ensureContext();
       const rawName = document.getElementById('input-player-name').value.trim();
       const hostName = rawName || 'Anfitrión';
-      const selectedSwatch = document.querySelector('.cup-swatch.border-amber-400');
+      const selectedSwatch = document.querySelector('.cup-swatch.border-emerald-400, .cup-swatch.border-amber-400');
       const cupColor = selectedSwatch ? selectedSwatch.dataset.color : '#7c2d12';
 
       appState.roomCode = generateRoomCode();
@@ -2393,6 +2535,7 @@
         });
       }
 
+      startP2PHost(appState.roomCode);
       setupBroadcastSync(appState.roomCode);
       subscribeToCloudRoom(appState.roomCode);
       renderWaitingPlayers();
@@ -2543,28 +2686,13 @@
       document.getElementById('btn-create-room')?.addEventListener('click', () => openWaitingRoom(false));
       document.getElementById('btn-open-tv-view')?.addEventListener('click', async () => {
         const codeInput = document.getElementById('input-room-code').value.trim().toUpperCase();
-        if (codeInput.length >= 4 && fbDb && fbUser) {
-          // Conectar la TV/laptop a una sala ya creada desde un celular
-          const ref = getRoomDocRef(codeInput);
-          const snap = await getDoc(ref);
-          if (snap.exists()) {
-            appState.roomCode = codeInput;
-            appState.isTVMode = true;
-            appState.isLocalSingleDevice = false;
-            document.getElementById('display-room-code').textContent = codeInput;
-            const qrBox = document.getElementById('qrcode-box');
-            qrBox.innerHTML = '';
-            const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${codeInput}`;
-            if (typeof QRCode !== 'undefined') {
-              new QRCode(qrBox, { text: inviteUrl, width: 150, height: 150, colorDark: '#1c1917', colorLight: '#ffffff' });
-            }
-            setupBroadcastSync(codeInput);
-            subscribeToCloudRoom(codeInput);
-            switchScreen('waiting-room-screen');
-            applyRemoteRoomPayload(snap.data());
-            showToast(`📺 Pantalla Principal conectada a sala ${codeInput}`);
-            return;
-          }
+        if (codeInput.length >= 4) {
+          appState.roomCode = codeInput;
+          appState.isTVMode = true;
+          appState.isLocalSingleDevice = false;
+          setupBroadcastSync(codeInput);
+          connectP2PClient(codeInput, null, true);
+          return;
         }
         openWaitingRoom(true);
       });
@@ -2577,68 +2705,53 @@
 
       // Unirse por Código o QR desde el celular de cada jugador
       document.getElementById('btn-join-room')?.addEventListener('click', async () => {
+        soundEngine.ensureContext();
         const code = document.getElementById('input-room-code').value.trim().toUpperCase();
         if (code.length < 4) {
           showToast('Escribe o escanea el código de 4 letras de la sala.');
           return;
         }
         const name = document.getElementById('input-player-name').value.trim() || `Jugador ${Math.floor(Math.random() * 90 + 10)}`;
-        const selectedSwatch = document.querySelector('.cup-swatch.border-amber-400');
+        const selectedSwatch = document.querySelector('.cup-swatch.border-emerald-400, .cup-swatch.border-amber-400');
         const cupColor = selectedSwatch ? selectedSwatch.dataset.color : '#7c2d12';
 
         appState.roomCode = code;
         appState.isTVMode = false;
         appState.isLocalSingleDevice = false;
 
+        const playerPayload = {
+          id: appState.localPlayerId,
+          ownerDeviceId: appState.localPlayerId,
+          name,
+          cupColor,
+          isBot: false
+        };
+
+        setupBroadcastSync(code);
+        connectP2PClient(code, playerPayload, false);
+
         if (fbDb && fbUser) {
           const ref = getRoomDocRef(code);
           const snap = await getDoc(ref);
-          if (!snap.exists()) {
-            showToast(`No se encontró la sala ${code}. Verifica el código.`);
-            return;
+          if (snap.exists()) {
+            const data = snap.data();
+            const existingPlayers = Array.isArray(data.players) ? [...data.players] : [];
+            if (!existingPlayers.some(p => p.id === appState.localPlayerId)) {
+              const team = data.config?.teamMode === 'teams'
+                ? (existingPlayers.length % 2 === 0 ? 'A' : 'B')
+                : null;
+              existingPlayers.push({ ...playerPayload, team });
+              await updateDoc(ref, { players: existingPlayers });
+            }
+            subscribeToCloudRoom(code);
+            applyRemoteRoomPayload({ ...data, players: existingPlayers });
           }
-          const data = snap.data();
-          const existingPlayers = Array.isArray(data.players) ? [...data.players] : [];
-          if (!existingPlayers.some(p => p.id === appState.localPlayerId)) {
-            const team = data.config?.teamMode === 'teams'
-              ? (existingPlayers.length % 2 === 0 ? 'A' : 'B')
-              : null;
-            existingPlayers.push({
-              id: appState.localPlayerId,
-              ownerDeviceId: appState.localPlayerId,
-              name,
-              cupColor,
-              team,
-              isBot: false
-            });
-            await updateDoc(ref, { players: existingPlayers });
-          }
-
-          document.getElementById('display-room-code').textContent = code;
-          const qrBox = document.getElementById('qrcode-box');
-          qrBox.innerHTML = '';
-          const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${code}`;
-          if (typeof QRCode !== 'undefined') {
-            new QRCode(qrBox, { text: inviteUrl, width: 150, height: 150, colorDark: '#1c1917', colorLight: '#ffffff' });
-          }
-
-          setupBroadcastSync(code);
-          subscribeToCloudRoom(code);
-          switchScreen('waiting-room-screen');
-          applyRemoteRoomPayload({ ...data, players: existingPlayers });
-          showToast(`✅ ¡Conectado a la sala ${code}!`);
-        } else {
-          setupBroadcastSync(code);
-          broadcastChannel?.postMessage({
-            type: 'JOIN_REQUEST',
-            player: { id: appState.localPlayerId, ownerDeviceId: appState.localPlayerId, name, cupColor, isBot: false }
-          });
-          showToast(`Conectando a la sala ${code}...`);
         }
       });
 
       // Controles Sala de Espera
       document.getElementById('btn-leave-waiting')?.addEventListener('click', () => {
+        destroyP2P();
         if (roomUnsubscribe) {
           roomUnsubscribe();
           roomUnsubscribe = null;
@@ -2741,8 +2854,13 @@
       const params = new URLSearchParams(window.location.search);
       const roomParam = params.get('room');
       if (roomParam) {
-        document.getElementById('input-room-code').value = roomParam.toUpperCase();
-        showToast(`📲 Sala ${roomParam.toUpperCase()} detectada. Escribe tu nombre, elige tu cubilete y pulsa "Entrar a Sala".`);
+        const cleanCode = roomParam.toUpperCase();
+        const codeInput = document.getElementById('input-room-code');
+        const nameInput = document.getElementById('input-player-name');
+        codeInput.value = cleanCode;
+        codeInput.classList.add('ring-2', 'ring-emerald-400');
+        nameInput?.focus();
+        showToast(`📲 Sala ${cleanCode} lista. Escribe tu nombre y pulsa "Entrar a Sala".`);
       }
     }
 
