@@ -1531,7 +1531,17 @@
     }
 
     function isPanzaClosed(boardId, panzaIdx) {
+      // En Tripleta, si cualquier jugador/pareja ganó ese juego (panzaIdx), la línea queda bloqueada para TODOS
+      if (appState.config.mode === 'tripleta') {
+        return Object.values(appState.closedPanzas).some(arr => Array.isArray(arr) && Boolean(arr[panzaIdx]));
+      }
       return Boolean(appState.closedPanzas[boardId] && appState.closedPanzas[boardId][panzaIdx]);
+    }
+
+    function isBoardCompletelyFinished(boardId) {
+      const panzas = appState.boards[boardId] || [];
+      if (panzas.length === 0) return true;
+      return panzas.every((p, idx) => isPanzaClosed(boardId, idx) || ALL_CATEGORIES.every(cat => p[cat] !== null));
     }
 
     function getFirstOpenPanzaIndex(boardId) {
@@ -1543,23 +1553,30 @@
     }
 
     function closeSingleTripletaPanza(boardId, panzaIdx, winnerName, reasonText) {
-      if (!appState.closedPanzas[boardId]) appState.closedPanzas[boardId] = [false, false, false];
-      appState.closedPanzas[boardId][panzaIdx] = true;
-      const panza = appState.boards[boardId][panzaIdx];
-      ALL_CATEGORIES.forEach(cat => {
-        if (panza[cat] === null) panza[cat] = 0;
+      // Bloquea la misma línea/juego (panzaIdx) en los tableros de TODOS los participantes y anula su sumatoria de puntos
+      Object.keys(appState.boards).forEach(bId => {
+        if (!appState.closedPanzas[bId]) appState.closedPanzas[bId] = [false, false, false];
+        appState.closedPanzas[bId][panzaIdx] = true;
+        const p = appState.boards[bId]?.[panzaIdx];
+        if (p) {
+          ALL_CATEGORIES.forEach(cat => {
+            if (p[cat] === null) p[cat] = 0;
+          });
+          p._voidedScore = true;
+          p._panzaWinnerName = winnerName;
+          p._panzaWinReason = reasonText;
+        }
       });
-      panza._bonusWin = 100;
+
       soundEngine.playFanfare();
-      showToast(`🏆 ${winnerName} ganó la Panza ${panzaIdx + 1} por ${reasonText} (+100 pts). ¡Siguen las demás!`);
+      showToast(`🏆 ${winnerName} ganó el Juego ${panzaIdx + 1} por ${reasonText}. Puntaje de esta panza anulado y línea bloqueada.`);
       const nextOpen = getFirstOpenPanzaIndex(boardId);
       if (nextOpen !== -1) appState.viewingPanzaIndex = nextOpen;
     }
 
     function computePanzaTotal(panza) {
-      if (!panza) return 0;
-      const base = ALL_CATEGORIES.reduce((sum, cat) => sum + (typeof panza[cat] === 'number' ? panza[cat] : 0), 0);
-      return base + (typeof panza._bonusWin === 'number' ? panza._bonusWin : 0);
+      if (!panza || panza._voidedScore) return 0;
+      return ALL_CATEGORIES.reduce((sum, cat) => sum + (typeof panza[cat] === 'number' ? panza[cat] : 0), 0);
     }
 
     function computeBoardGrandTotal(boardId) {
@@ -1621,8 +1638,15 @@
       appState.selectedSobreSource = 'current';
 
       const nextDice = [...appState.dice];
-      indicesToRoll.forEach(idx => {
-        nextDice[idx] = Math.floor(Math.random() * 6) + 1;
+      const randomBuf = new Uint32Array(indicesToRoll.length);
+      if (window.crypto && window.crypto.getRandomValues) {
+        window.crypto.getRandomValues(randomBuf);
+      }
+      indicesToRoll.forEach((idx, i) => {
+        const randVal = (window.crypto && window.crypto.getRandomValues)
+          ? (randomBuf[i] % 6) + 1
+          : Math.floor(Math.random() * 6) + 1;
+        nextDice[idx] = randVal;
       });
       appState.dice = nextDice;
 
@@ -1788,16 +1812,27 @@
     }
 
     function advanceToNextTurn() {
-      const allBoardsFull = Object.entries(appState.boards).every(([bId, panzaList]) =>
-        panzaList.every((p, idx) => isPanzaClosed(bId, idx) || ALL_CATEGORIES.every(cat => p[cat] !== null))
-      );
+      const allBoardsFull = Object.keys(appState.boards).every(bId => isBoardCompletelyFinished(bId));
 
       if (allBoardsFull) {
         finishMatchByPoints();
         return;
       }
 
-      appState.turnIndex = (appState.turnIndex + 1) % appState.players.length;
+      // Rotar al siguiente jugador cuyo tablero/equipo aún tenga casillas abiertas por anotar
+      const totalPlayers = appState.players.length;
+      let nextIdx = appState.turnIndex;
+      for (let step = 1; step <= totalPlayers; step++) {
+        const candidateIdx = (appState.turnIndex + step) % totalPlayers;
+        const candidatePlayer = appState.players[candidateIdx];
+        const candidateBoardId = getBoardIdForPlayer(candidatePlayer);
+        if (!isBoardCompletelyFinished(candidateBoardId)) {
+          nextIdx = candidateIdx;
+          break;
+        }
+      }
+
+      appState.turnIndex = nextIdx;
       appState.rollCount = 0;
       appState.heldDice = [false, false, false, false, false];
       appState.flippedIndices = [];
@@ -2218,11 +2253,16 @@
 
       const renderSingleCrossPanzaHTML = (bId, pIdx, compact) => {
         const closed = isPanzaClosed(bId, pIdx);
-        const pTotal = computePanzaTotal(appState.boards[bId][pIdx]);
+        const panzaObj = appState.boards[bId][pIdx];
+        const isVoided = Boolean(panzaObj && panzaObj._voidedScore);
+        const pTotal = computePanzaTotal(panzaObj);
+        const statusText = isVoided
+          ? `🏆 Ganó ${panzaObj._panzaWinnerName} (Anulada)`
+          : `${pTotal} pts ${closed ? '🏆' : ''}`;
         const subHeader = numPanzas > 1
           ? `<div class="flex items-center justify-between px-1 mb-0.5 text-[10px] font-bold text-blue-950/80">
                <span>${colNames[pIdx]}</span>
-               <span class="font-pen text-base font-bold text-blue-900">${pTotal} pts ${closed ? '🏆' : ''}</span>
+               <span class="${isVoided ? 'text-[10px] font-extrabold text-emerald-800' : 'font-pen text-base font-bold text-blue-900'}">${statusText}</span>
              </div>`
           : '';
 
