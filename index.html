@@ -1480,7 +1480,18 @@
 
       isRollingAnim = true;
       const startTime = performance.now();
-      const duration = 520;
+      const duration = 560;
+      const activeXPositions = [-2.2, -1.1, 0, 1.1, 2.2];
+
+      // Asegurar que los dados separados (heldDice) permanezcan inmóviles en su fila frontal
+      threeDiceMeshes.forEach((mesh, idx) => {
+        if (!mesh || indicesToRoll.includes(idx)) return;
+        const val = appState.dice[idx] || 1;
+        mesh.position.set(activeXPositions[idx], 0, 2.15);
+        mesh.scale.set(1.12, 1.12, 1.12);
+        const euler = getEulerForTopValue(val);
+        mesh.rotation.set(euler.x, 0, euler.z);
+      });
 
       function step(now) {
         const t = Math.min((now - startTime) / duration, 1);
@@ -1489,10 +1500,26 @@
           threeCupMesh.rotation.z = -0.25 + Math.sin(t * Math.PI * 6) * 0.35 * (1 - t);
         }
 
+        // Solo los dados que entran al cubilete (indicesToRoll) se recogen, agitan y salen lanzados
         indicesToRoll.forEach((idx) => {
           const mesh = threeDiceMeshes[idx];
           if (!mesh) return;
-          mesh.position.y = Math.sin(t * Math.PI) * 1.9;
+          const targetX = activeXPositions[idx];
+          if (t < 0.38) {
+            // Fase 1: los dados libres entran al cubilete
+            const subT = t / 0.38;
+            mesh.position.x = targetX + (-3.1 - targetX) * subT;
+            mesh.position.z = -0.15 + (-1.5 - (-0.15)) * subT;
+            mesh.position.y = Math.sin(subT * Math.PI) * 1.1;
+            mesh.scale.setScalar(1 - 0.35 * subT);
+          } else {
+            // Fase 2: salen rodando desde el cubilete hacia su posición en el tapete
+            const subT = (t - 0.38) / 0.62;
+            mesh.position.x = -3.1 + (targetX - (-3.1)) * subT;
+            mesh.position.z = -1.5 + (-0.15 - (-1.5)) * subT;
+            mesh.position.y = Math.sin(subT * Math.PI) * 1.75;
+            mesh.scale.setScalar(0.65 + 0.35 * subT);
+          }
           mesh.rotation.x += 0.38;
           mesh.rotation.y += 0.31;
           mesh.rotation.z += 0.27;
