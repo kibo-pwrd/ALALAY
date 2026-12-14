@@ -25,6 +25,12 @@
       user-select: none;
     }
 
+    input, textarea, select {
+      user-select: text !important;
+      -webkit-user-select: text !important;
+      pointer-events: auto !important;
+    }
+
     .brand-kibo {
       color: #10b981;
       font-weight: 800;
@@ -86,6 +92,25 @@
     .btn-secondary:hover:not(:disabled) {
       background: #252c38;
       border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .mode-pill-btn {
+      background: #0d1015;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #d1d5db;
+      transition: all 0.15s ease;
+    }
+
+    .mode-pill-btn:hover {
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #ffffff;
+    }
+
+    .mode-pill-btn.active {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: #10b981;
+      color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.18);
     }
 
     /* Tapete de juego */
@@ -252,36 +277,10 @@
         </button>
       </header>
 
-      <!-- Acceso rápido para pruebas o juego inmediato -->
-      <section class="studio-card rounded-2xl p-4 sm:p-5 mb-5">
-        <div class="flex items-center justify-between mb-3">
-          <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Inicio Rápido (1 Clic)</span>
-          <span class="text-[11px] text-gray-400">Práctica individual o mesa local inmediata</span>
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <button id="quick-solo-alalay" class="btn-secondary rounded-xl p-3 text-left hover:border-emerald-500/50">
-            <div class="text-xs font-bold text-white">Solo Alalay</div>
-            <div class="text-[11px] text-gray-400 mt-0.5">2 tiros + volteo</div>
-          </button>
-          <button id="quick-solo-clasico" class="btn-secondary rounded-xl p-3 text-left hover:border-emerald-500/50">
-            <div class="text-xs font-bold text-white">Solo Clásico</div>
-            <div class="text-[11px] text-gray-400 mt-0.5">3 tiros tradicionales</div>
-          </button>
-          <button id="quick-parejas-alalay" class="btn-secondary rounded-xl p-3 text-left hover:border-emerald-500/50">
-            <div class="text-xs font-bold text-white">Parejas Alalay</div>
-            <div class="text-[11px] text-gray-400 mt-0.5">2 equipos + Sobre</div>
-          </button>
-          <button id="quick-tripleta-solo" class="btn-secondary rounded-xl p-3 text-left hover:border-emerald-500/50">
-            <div class="text-xs font-bold text-white">Tripleta Alalay</div>
-            <div class="text-[11px] text-gray-400 mt-0.5">3 panzas independientes</div>
-          </button>
-        </div>
-      </section>
-
-      <!-- Dos columnas: Crear Sala vs Unirse a Sala -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- Dos columnas principales: Crear Sala Oficial vs Unirse a Sala -->
+      <div id="lobby-cards-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <!-- COLUMNA A: CREAR NUEVA SALA -->
-        <section class="studio-card rounded-2xl p-5 flex flex-col justify-between">
+        <section id="create-room-card" class="studio-card rounded-2xl p-5 flex flex-col justify-between order-1">
           <div>
             <div class="flex items-center justify-between mb-4">
               <h2 class="text-base font-bold text-white">Crear Nueva Sala</h2>
@@ -290,8 +289,8 @@
 
             <div class="space-y-3.5">
               <div>
-                <label class="block text-xs font-semibold text-gray-300 mb-1">Tu Nombre (Anfitrión)</label>
-                <input id="host-name-input" type="text" maxlength="18" value="Jugador 1" placeholder="Ej. Carlos" class="studio-input w-full rounded-xl px-3.5 py-2.5 text-sm font-medium" />
+                <label for="host-name-input" class="block text-xs font-semibold text-gray-300 mb-1">Tu Nombre (Anfitrión / Jugador 1)</label>
+                <input id="host-name-input" type="text" maxlength="18" value="" placeholder="Escribe tu nombre (ej. Carlos)" class="studio-input w-full rounded-xl px-3.5 py-2.5 text-sm font-medium select-text" />
               </div>
 
               <div>
@@ -299,48 +298,61 @@
                 <div id="host-cup-colors" class="flex items-center gap-2"></div>
               </div>
 
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-xs font-semibold text-gray-300 mb-1">Modalidad</label>
-                  <select id="cfg-mode" class="studio-input w-full rounded-xl px-3 py-2.5 text-sm font-medium">
-                    <option value="alalay" selected>Cacho Alalay (2 tiros + volteo)</option>
-                    <option value="tripleta">Tripleta de Alalay (3 juegos)</option>
-                    <option value="clasico">Cacho Clásico (3 tiros)</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-xs font-semibold text-gray-300 mb-1">Formato de Mesa</label>
-                  <select id="cfg-format" class="studio-input w-full rounded-xl px-3 py-2.5 text-sm font-medium">
-                    <option value="individual" selected>Individual (1 a 6 jugadores)</option>
-                    <option value="parejas">Por Parejas (2 Equipos)</option>
-                  </select>
+              <div>
+                <label class="block text-xs font-semibold text-gray-300 mb-1.5">Elige el Juego / Modalidad</label>
+                <input type="hidden" id="cfg-mode" value="alalay" />
+                <div id="mode-selector-cards" class="grid grid-cols-3 gap-2">
+                  <button type="button" data-mode="alalay" class="mode-pill-btn active rounded-xl p-2.5 text-left">
+                    <div class="text-xs font-extrabold">Alalay</div>
+                    <div class="text-[10px] text-gray-400 mt-0.5">2 tiros + volteo</div>
+                  </button>
+                  <button type="button" data-mode="tripleta" class="mode-pill-btn rounded-xl p-2.5 text-left">
+                    <div class="text-xs font-extrabold">Tripleta</div>
+                    <div class="text-[10px] text-gray-400 mt-0.5">3 panzas juntas</div>
+                  </button>
+                  <button type="button" data-mode="clasico" class="mode-pill-btn rounded-xl p-2.5 text-left">
+                    <div class="text-xs font-extrabold">Cacho</div>
+                    <div class="text-[10px] text-gray-400 mt-0.5">3 tiros clásico</div>
+                  </button>
                 </div>
               </div>
 
-              <!-- Nombres de equipos (solo visible si es Por Parejas) -->
-              <div id="team-names-config" class="hidden grid grid-cols-2 gap-2.5 pt-1">
+              <div>
+                <label class="block text-xs font-semibold text-gray-300 mb-1.5">Formato de Mesa</label>
+                <input type="hidden" id="cfg-format" value="individual" />
+                <div id="format-selector-cards" class="grid grid-cols-2 gap-2">
+                  <button type="button" data-format="individual" class="mode-pill-btn active rounded-xl px-3 py-2 text-xs font-bold text-center">
+                    Individual (Cada uno su panza)
+                  </button>
+                  <button type="button" data-format="parejas" class="mode-pill-btn rounded-xl px-3 py-2 text-xs font-bold text-center">
+                    Por Parejas (Equipos + Sobre)
+                  </button>
+                </div>
+              </div>
+
+              <div id="team-names-config" class="hidden grid grid-cols-2 gap-3">
                 <div>
-                  <label class="block text-[11px] font-semibold text-emerald-400 mb-1">Nombre Equipo A</label>
-                  <input id="cfg-team-a" type="text" maxlength="16" value="Equipo A" class="studio-input w-full rounded-xl px-3 py-2 text-xs font-semibold" />
+                  <label for="cfg-team-a" class="block text-xs font-semibold text-gray-300 mb-1">Nombre Equipo A</label>
+                  <input id="cfg-team-a" type="text" maxlength="16" value="Equipo A" class="studio-input w-full rounded-xl px-3 py-2 text-xs font-medium select-text" />
                 </div>
                 <div>
-                  <label class="block text-[11px] font-semibold text-sky-400 mb-1">Nombre Equipo B</label>
-                  <input id="cfg-team-b" type="text" maxlength="16" value="Equipo B" class="studio-input w-full rounded-xl px-3 py-2 text-xs font-semibold" />
+                  <label for="cfg-team-b" class="block text-xs font-semibold text-gray-300 mb-1">Nombre Equipo B</label>
+                  <input id="cfg-team-b" type="text" maxlength="16" value="Equipo B" class="studio-input w-full rounded-xl px-3 py-2 text-xs font-medium select-text" />
                 </div>
               </div>
 
               <div class="grid grid-cols-2 gap-3">
                 <div>
-                  <label class="block text-xs font-semibold text-gray-300 mb-1">Escalera Base</label>
+                  <label for="cfg-escalera" class="block text-xs font-semibold text-gray-300 mb-1">Escalera Servida / Mano</label>
                   <select id="cfg-escalera" class="studio-input w-full rounded-xl px-3 py-2 text-xs font-medium">
-                    <option value="20" selected>20 pts (25 de mano)</option>
-                    <option value="25">25 pts (30 de mano)</option>
+                    <option value="20">20 / 25 pts</option>
+                    <option value="25">25 / 30 pts</option>
                   </select>
                 </div>
                 <div>
-                  <label class="block text-xs font-semibold text-gray-300 mb-1">Grande Dormida</label>
+                  <label for="cfg-dormida" class="block text-xs font-semibold text-gray-300 mb-1">Grande Dormida</label>
                   <select id="cfg-dormida" class="studio-input w-full rounded-xl px-3 py-2 text-xs font-medium">
-                    <option value="instant_win" selected>Gana el juego al instante</option>
+                    <option value="instant_win">Gana al instante</option>
                     <option value="100_pts">Vale 100 puntos</option>
                   </select>
                 </div>
@@ -353,28 +365,32 @@
               Crear Sala y Generar QR
             </button>
             <button id="btn-create-tv-room" class="btn-secondary w-full py-2.5 rounded-xl text-xs font-semibold">
-              Crear como Pantalla Principal (TV / Laptop)
+              Abrir como Pantalla Principal de Mesa (TV)
             </button>
           </div>
         </section>
 
         <!-- COLUMNA B: UNIRSE A SALA EXISTENTE -->
-        <section class="studio-card rounded-2xl p-5 flex flex-col justify-between">
+        <section id="join-room-card" class="studio-card rounded-2xl p-5 flex flex-col justify-between order-2">
           <div>
             <div class="flex items-center justify-between mb-4">
               <h2 class="text-base font-bold text-white">Unirse a una Sala</h2>
-              <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-white/5 text-gray-300 border border-white/10 font-semibold">Celular / Invitado</span>
+              <span id="join-badge-tag" class="text-[11px] px-2.5 py-0.5 rounded-full bg-white/10 text-gray-300 font-semibold">Celular / Invitado</span>
+            </div>
+
+            <div id="qr-detected-banner" class="hidden mb-3.5 p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-xs text-emerald-200 font-medium">
+              📲 Sala detectada desde el QR. Escribe tu nombre abajo y pulsa <strong>Entrar a la Sala</strong>.
             </div>
 
             <div class="space-y-3.5">
               <div>
-                <label class="block text-xs font-semibold text-gray-300 mb-1">Código de Sala</label>
-                <input id="join-room-code" type="text" maxlength="12" placeholder="Ej. ALALAY-4821" class="studio-input w-full rounded-xl px-3.5 py-2.5 text-sm font-bold uppercase tracking-wider text-emerald-400" />
+                <label for="join-room-code" class="block text-xs font-semibold text-gray-300 mb-1">Código de Sala</label>
+                <input id="join-room-code" type="text" maxlength="14" placeholder="Ej. ALALAY-K7P2" class="studio-input w-full rounded-xl px-3.5 py-2.5 text-sm font-mono uppercase tracking-wider select-text" />
               </div>
 
               <div>
-                <label class="block text-xs font-semibold text-gray-300 mb-1">Tu Nombre en la Mesa</label>
-                <input id="join-player-name" type="text" maxlength="18" value="Jugador 2" placeholder="Tu apodo" class="studio-input w-full rounded-xl px-3.5 py-2.5 text-sm font-medium" />
+                <label for="join-player-name" class="block text-xs font-semibold text-gray-300 mb-1">Tu Nombre en la Mesa</label>
+                <input id="join-player-name" type="text" maxlength="18" value="" placeholder="Escribe tu nombre" class="studio-input w-full rounded-xl px-3.5 py-2.5 text-sm font-medium select-text" />
               </div>
 
               <div>
@@ -383,7 +399,7 @@
               </div>
 
               <div id="join-team-selector" class="hidden">
-                <label class="block text-xs font-semibold text-gray-300 mb-1">Equipo Preferido (si es Parejas)</label>
+                <label for="join-team-choice" class="block text-xs font-semibold text-gray-300 mb-1">Equipo Preferido (si es Parejas)</label>
                 <select id="join-team-choice" class="studio-input w-full rounded-xl px-3 py-2 text-xs font-medium">
                   <option value="AUTO">Asignación automática</option>
                   <option value="A">Equipo A</option>
@@ -402,6 +418,18 @@
             </button>
           </div>
         </section>
+      </div>
+
+      <!-- Opción secundaria discreta para práctica solitaria -->
+      <div class="mt-5 pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-gray-400">
+        <span>¿Sin compañeros conectados ahora?</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="quick-solo-alalay" class="hover:text-emerald-400 underline font-medium">Practicar Alalay solo</button>
+          <span>•</span>
+          <button id="quick-tripleta-solo" class="hover:text-emerald-400 underline font-medium">Practicar Tripleta solo</button>
+          <span>•</span>
+          <button id="quick-solo-clasico" class="hover:text-emerald-400 underline font-medium">Practicar Clásico solo</button>
+        </div>
       </div>
     </div>
   </main>
@@ -1083,54 +1111,113 @@
     // =========================================================================
     // 5. RED MULTIJUGADOR P2P (PEERJS) PARA CELULARES Y PANTALLA GRANDE
     // =========================================================================
+    const PEER_ICE_CONFIG = {
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:stun2.l.google.com:19302' }
+        ]
+      }
+    };
+
     const p2pNetwork = {
       peer: null,
       hostConn: null,
       guestConns: [],
+      retryTimer: null,
+      syncInterval: null,
       initHost(roomCode) {
         this.cleanup();
         if (typeof Peer === 'undefined') return;
         try {
-          this.peer = new Peer(roomCode);
+          this.peer = new Peer(roomCode, PEER_ICE_CONFIG);
           this.peer.on('open', () => {
             const badge = document.getElementById('p2p-status-badge');
-            if (badge) badge.textContent = 'Sala en línea lista para celulares';
+            if (badge) badge.textContent = '● Sala en línea lista para escanear QR';
           });
           this.peer.on('connection', (conn) => {
             this.guestConns.push(conn);
+            conn.on('open', () => {
+              // Enviar el estado actual apenas se abre el canal con el invitado
+              conn.send({ type: 'SYNC_STATE', state: getSerializableState() });
+            });
             conn.on('data', (msg) => this.handleHostMessage(conn, msg));
             conn.on('close', () => {
               this.guestConns = this.guestConns.filter(c => c !== conn);
             });
           });
-          this.peer.on('error', () => {
+          this.peer.on('error', (err) => {
             const badge = document.getElementById('p2p-status-badge');
-            if (badge) badge.textContent = 'Modo local activo (sin conexión externa)';
+            if (badge) badge.textContent = 'Reconectando canal de sala...';
+            if (err && err.type === 'unavailable-id') {
+              // Si el ID anterior quedó ocupado brevemente, reintentar con sufijo
+              const freshCode = generateRoomCode();
+              appState.roomCode = freshCode;
+              renderWaitingRoom();
+              this.initHost(freshCode);
+            }
           });
+          // Sincronización periódica de respaldo cada 2.5s mientras haya invitados
+          this.syncInterval = setInterval(() => {
+            if (this.guestConns.length > 0) {
+              this.broadcastState();
+            }
+          }, 2500);
         } catch (e) {
           console.warn('PeerJS initHost fallback:', e);
         }
       },
-      initGuest(roomCode, joinPayload) {
+      initGuest(roomCode, joinPayload, attempt = 1) {
         this.cleanup();
         if (typeof Peer === 'undefined') {
-          showToast('No se pudo cargar el módulo P2P.');
+          showToast('No se pudo cargar el módulo P2P. Revisa tu conexión a internet.');
           return;
         }
+        const badge = document.getElementById('p2p-status-badge');
+        if (badge) badge.textContent = `Conectando con la mesa (${attempt}/4)...`;
+
         try {
-          this.peer = new Peer();
+          this.peer = new Peer(PEER_ICE_CONFIG);
+          let connected = false;
+
           this.peer.on('open', () => {
-            const conn = this.peer.connect(roomCode, { reliable: true });
+            const conn = this.peer.connect(roomCode, { reliable: true, serialization: 'json' });
             this.hostConn = conn;
+
             conn.on('open', () => {
+              connected = true;
+              if (badge) badge.textContent = '● Conectado en vivo con la mesa';
               conn.send({ type: 'JOIN_REQUEST', payload: joinPayload });
-              showToast('Conectado a la sala ' + roomCode);
+              showToast('¡Conectado a la sala ' + roomCode + '!');
             });
+
             conn.on('data', (msg) => this.handleGuestMessage(msg));
-            conn.on('close', () => showToast('Desconectado de la mesa anfitriona'));
+
+            conn.on('close', () => {
+              if (badge) badge.textContent = 'Conexión cerrada por la mesa';
+              showToast('Desconectado de la mesa anfitriona');
+            });
+
+            // Reintento automático si en 4.5s no abrió el canal WebRTC
+            this.retryTimer = setTimeout(() => {
+              if (!connected && attempt < 4) {
+                this.initGuest(roomCode, joinPayload, attempt + 1);
+              } else if (!connected) {
+                if (badge) badge.textContent = 'No se pudo conectar con ' + roomCode;
+                showToast('No se encontró la sala ' + roomCode + '. Asegúrate de que el anfitrión tenga la sala abierta.');
+              }
+            }, 4500);
           });
+
           this.peer.on('error', () => {
-            showToast('No se encontró la sala ' + roomCode + '. Verifica el código.');
+            if (!connected && attempt < 4) {
+              this.retryTimer = setTimeout(() => {
+                this.initGuest(roomCode, joinPayload, attempt + 1);
+              }, 2000);
+            } else if (!connected) {
+              showToast('No se pudo conectar a la sala ' + roomCode + '. Verifica el código.');
+            }
           });
         } catch (e) {
           console.warn('PeerJS initGuest error:', e);
@@ -1164,6 +1251,10 @@
               renderWaitingRoom();
               showToast(`${p.name} entró a la sala`);
             }
+          }
+          // Responder directamente al invitado y difundir a toda la sala
+          if (conn && conn.open) {
+            conn.send({ type: 'SYNC_STATE', state: getSerializableState() });
           }
           this.broadcastState();
         } else if (msg.type === 'ACTION_ROLL') {
@@ -1199,6 +1290,14 @@
         }
       },
       cleanup() {
+        if (this.retryTimer) {
+          clearTimeout(this.retryTimer);
+          this.retryTimer = null;
+        }
+        if (this.syncInterval) {
+          clearInterval(this.syncInterval);
+          this.syncInterval = null;
+        }
         if (this.peer) {
           try { this.peer.destroy(); } catch (e) {}
           this.peer = null;
@@ -1359,24 +1458,61 @@
 
       // Plano invisible para sombras
       const planeGeo = new THREE.PlaneGeometry(24, 24);
-      const planeMat = new THREE.ShadowMaterial({ opacity: 0.32 });
+      const planeMat = new THREE.ShadowMaterial({ opacity: 0.35 });
       const plane = new THREE.Mesh(planeGeo, planeMat);
       plane.rotation.x = -Math.PI / 2;
       plane.position.y = -0.55;
       plane.receiveShadow = true;
       threeScene.add(plane);
 
-      // Cubilete de cuero 3D
-      const cupGeo = new THREE.CylinderGeometry(1.05, 0.82, 2.2, 28, 1, false);
+      // Cubilete de cuero 3D realista (grupo con cuerpo cónico, boca hueca y costuras doradas)
+      threeCupMesh = new THREE.Group();
       const cupMat = new THREE.MeshStandardMaterial({
         color: 0x0f5132,
-        roughness: 0.55,
-        metalness: 0.1
+        roughness: 0.48,
+        metalness: 0.12
       });
-      threeCupMesh = new THREE.Mesh(cupGeo, cupMat);
-      threeCupMesh.position.set(-3.1, 0.55, -1.5);
-      threeCupMesh.rotation.z = -0.25;
-      threeCupMesh.castShadow = true;
+      const cupBodyGeo = new THREE.CylinderGeometry(1.12, 0.85, 2.35, 36, 1, true);
+      const cupBody = new THREE.Mesh(cupBodyGeo, cupMat);
+      cupBody.castShadow = true;
+      cupBody.userData = { isCup: true };
+      threeCupMesh.add(cupBody);
+
+      const cupBottomGeo = new THREE.CylinderGeometry(0.85, 0.85, 0.14, 36);
+      const cupBottom = new THREE.Mesh(cupBottomGeo, cupMat);
+      cupBottom.position.y = -1.12;
+      cupBottom.castShadow = true;
+      cupBottom.userData = { isCup: true };
+      threeCupMesh.add(cupBottom);
+
+      const innerMat = new THREE.MeshStandardMaterial({
+        color: 0x18120e,
+        roughness: 0.85,
+        side: THREE.BackSide
+      });
+      const cupInner = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 0.82, 2.3, 36, 1, true), innerMat);
+      cupInner.userData = { isCup: true };
+      threeCupMesh.add(cupInner);
+
+      const rimMat = new THREE.MeshStandardMaterial({
+        color: 0xd97706,
+        roughness: 0.35,
+        metalness: 0.45
+      });
+      const topRim = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.055, 14, 36), rimMat);
+      topRim.rotation.x = Math.PI / 2;
+      topRim.position.y = 1.16;
+      topRim.userData = { isCup: true };
+      threeCupMesh.add(topRim);
+
+      const botRim = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.045, 12, 36), rimMat);
+      botRim.rotation.x = Math.PI / 2;
+      botRim.position.y = -1.14;
+      botRim.userData = { isCup: true };
+      threeCupMesh.add(botRim);
+
+      threeCupMesh.position.set(-3.1, 0.65, -1.5);
+      threeCupMesh.rotation.z = -0.28;
       threeCupMesh.userData = { isCup: true };
       threeScene.add(threeCupMesh);
 
@@ -1384,19 +1520,35 @@
       const faceOrder = [1, 6, 2, 5, 3, 4];
       const materials = faceOrder.map(n => new THREE.MeshStandardMaterial({
         map: createDieFaceTexture(n),
-        roughness: 0.25,
-        metalness: 0.05
+        roughness: 0.22,
+        metalness: 0.04
       }));
 
-      const dieGeo = new THREE.BoxGeometry(1.05, 1.05, 1.05);
+      // Dados con esquinas suavizadas (esfera envolvente sutil + cubo de marfil)
+      const dieGeo = new THREE.BoxGeometry(1.06, 1.06, 1.06);
+      const bevelGeo = new THREE.SphereGeometry(0.73, 20, 20);
+      const bevelMat = new THREE.MeshStandardMaterial({
+        color: 0xf5efe2,
+        roughness: 0.25,
+        metalness: 0.04
+      });
+
       threeDiceMeshes = [];
       for (let i = 0; i < 5; i++) {
-        const mesh = new THREE.Mesh(dieGeo, materials);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        mesh.userData = { dieIndex: i };
-        threeScene.add(mesh);
-        threeDiceMeshes.push(mesh);
+        const dieGroup = new THREE.Group();
+        const boxMesh = new THREE.Mesh(dieGeo, materials);
+        boxMesh.castShadow = true;
+        boxMesh.receiveShadow = true;
+        boxMesh.userData = { dieIndex: i };
+        dieGroup.add(boxMesh);
+
+        const cornerCore = new THREE.Mesh(bevelGeo, bevelMat);
+        cornerCore.userData = { dieIndex: i };
+        dieGroup.add(cornerCore);
+
+        dieGroup.userData = { dieIndex: i };
+        threeScene.add(dieGroup);
+        threeDiceMeshes.push(dieGroup);
       }
 
       // Evento táctil / clic en el canvas 3D
@@ -1407,16 +1559,19 @@
         threePointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
         threeRaycaster.setFromCamera(threePointer, threeCamera);
 
-        const intersects = threeRaycaster.intersectObjects([threeCupMesh, ...threeDiceMeshes], false);
+        const intersects = threeRaycaster.intersectObjects([threeCupMesh, ...threeDiceMeshes], true);
         if (intersects.length > 0) {
-          const hit = intersects[0].object;
-          if (hit.userData && typeof hit.userData.dieIndex === 'number') {
-            handleDieInteraction(hit.userData.dieIndex);
-            return;
-          }
-          if (hit.userData && hit.userData.isCup) {
-            performRollDice();
-            return;
+          let obj = intersects[0].object;
+          while (obj) {
+            if (obj.userData && typeof obj.userData.dieIndex === 'number') {
+              handleDieInteraction(obj.userData.dieIndex);
+              return;
+            }
+            if (obj.userData && obj.userData.isCup) {
+              performRollDice();
+              return;
+            }
+            obj = obj.parent;
           }
         }
         // Si aún no tiró (rollCount === 0), tocar el tapete lanza el 1er tiro
@@ -1451,24 +1606,37 @@
     function syncThreeDiceVisuals() {
       if (!threeInitialized) return;
       const active = getActivePlayer();
-      const cupObj = CUP_COLORS.find(c => c.id === (active?.cupColor || 'emerald')) || CUP_COLORS[0];
-      if (threeCupMesh && threeCupMesh.material) {
-        threeCupMesh.material.color.setHex(cupObj.leather);
+      if (threeCupMesh && active) {
+        const cupDef = CUP_COLORS.find(c => c.id === active.cupColor) || CUP_COLORS[0];
+        threeCupMesh.children.forEach((child, idx) => {
+          if (idx <= 1 && child.material && child.material.color) {
+            child.material.color.setHex(cupDef.leather);
+          }
+        });
       }
 
       const activeXPositions = [-2.2, -1.1, 0, 1.1, 2.2];
       threeDiceMeshes.forEach((mesh, idx) => {
-        const isHeld = appState.heldDice[idx];
+        if (!mesh) return;
         const val = appState.dice[idx] || 1;
-        const targetX = activeXPositions[idx];
-        const targetZ = isHeld ? 2.15 : -0.15;
-        const targetScale = isHeld ? 1.12 : 1.0;
+        const isHeld = appState.heldDice[idx];
+        const zPos = isHeld ? 2.15 : -0.15;
+        const scale = isHeld ? 1.12 : 1.0;
 
-        mesh.position.set(targetX, 0, targetZ);
-        mesh.scale.set(targetScale, targetScale, targetScale);
+        mesh.position.set(activeXPositions[idx], 0, zPos);
+        mesh.scale.set(scale, scale, scale);
         const euler = getEulerForTopValue(val);
         mesh.rotation.set(euler.x, 0, euler.z);
       });
+    }
+
+    function getInviteUrlForRoom(roomCode) {
+      const origin = window.location.origin && window.location.origin !== 'null'
+        ? window.location.origin
+        : '';
+      const path = window.location.pathname || '/';
+      const base = origin ? `${origin}${path}` : window.location.href.split('?')[0].split('#')[0];
+      return `${base}?room=${encodeURIComponent(roomCode)}`;
     }
 
     function animateDiceRoll3D(indicesToRoll, nextDice, onComplete) {
@@ -1937,15 +2105,14 @@
       const el = document.getElementById(elementId);
       if (!el || typeof QRCode === 'undefined') return;
       el.innerHTML = '';
-      const baseUrl = window.location.href.split('?')[0];
-      const inviteUrl = `${baseUrl}?room=${encodeURIComponent(roomCode)}`;
+      const inviteUrl = getInviteUrlForRoom(roomCode);
       new QRCode(el, {
         text: inviteUrl,
-        width: 156,
-        height: 156,
-        colorDark: '#0b0e11',
+        width: 196,
+        height: 196,
+        colorDark: '#000000',
         colorLight: '#ffffff',
-        correctLevel: QRCode.CorrectLevel.M
+        correctLevel: QRCode.CorrectLevel.L
       });
     }
 
@@ -2370,23 +2537,73 @@
       const params = new URLSearchParams(window.location.search);
       const roomParam = params.get('room');
       if (roomParam) {
-        document.getElementById('join-room-code').value = roomParam.toUpperCase();
-        showToast(`Sala ${roomParam.toUpperCase()} detectada. Escribe tu nombre y entra.`);
+        const cleanRoom = roomParam.trim().toUpperCase();
+        document.getElementById('join-room-code').value = cleanRoom;
+
+        // Priorizar visualmente la tarjeta "Unirse a una Sala" en celular y escritorio
+        const joinCard = document.getElementById('join-room-card');
+        const createCard = document.getElementById('create-room-card');
+        if (joinCard && createCard) {
+          joinCard.classList.remove('order-2');
+          joinCard.classList.add('order-1', 'ring-2', 'ring-emerald-500');
+          createCard.classList.remove('order-1');
+          createCard.classList.add('order-2', 'opacity-80');
+        }
+
+        const qrBanner = document.getElementById('qr-detected-banner');
+        if (qrBanner) qrBanner.classList.remove('hidden');
+
+        const joinTag = document.getElementById('join-badge-tag');
+        if (joinTag) {
+          joinTag.textContent = 'QR Detectado';
+          joinTag.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold';
+        }
+
+        const nameInput = document.getElementById('join-player-name');
+        if (nameInput) {
+          setTimeout(() => nameInput.focus(), 150);
+        }
+        showToast(`Sala ${cleanRoom} lista. Escribe tu nombre y entra.`);
       }
 
-      // Mostrar/ocultar nombres de equipos según formato
-      document.getElementById('cfg-format').addEventListener('change', (e) => {
-        const isParejas = e.target.value === 'parejas';
-        document.getElementById('team-names-config').classList.toggle('hidden', !isParejas);
+      // Permitir escribir libremente en los campos de texto sin bloqueo de selección
+      ['host-name-input', 'join-player-name', 'join-room-code', 'cfg-team-a', 'cfg-team-b'].forEach(id => {
+        const inp = document.getElementById(id);
+        if (inp) {
+          inp.addEventListener('pointerdown', (e) => e.stopPropagation());
+          inp.addEventListener('click', (e) => e.stopPropagation());
+        }
       });
 
-      // Botones Inicio Rápido
+      // Selector táctil de modalidad (Alalay / Tripleta / Cacho)
+      document.querySelectorAll('#mode-selector-cards button[data-mode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const chosenMode = btn.dataset.mode;
+          document.getElementById('cfg-mode').value = chosenMode;
+          document.querySelectorAll('#mode-selector-cards button[data-mode]').forEach(b => {
+            b.classList.toggle('active', b === btn);
+          });
+        });
+      });
+
+      // Selector táctil de formato (Individual / Por Parejas)
+      document.querySelectorAll('#format-selector-cards button[data-format]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const chosenFormat = btn.dataset.format;
+          document.getElementById('cfg-format').value = chosenFormat;
+          document.querySelectorAll('#format-selector-cards button[data-format]').forEach(b => {
+            b.classList.toggle('active', b === btn);
+          });
+          document.getElementById('team-names-config').classList.toggle('hidden', chosenFormat !== 'parejas');
+        });
+      });
+
+      // Botones Inicio Rápido (solo práctica individual cuando estás solo)
       document.getElementById('quick-solo-alalay').addEventListener('click', () => launchQuickLocalGame('alalay', 'individual'));
       document.getElementById('quick-solo-clasico').addEventListener('click', () => launchQuickLocalGame('clasico', 'individual'));
-      document.getElementById('quick-parejas-alalay').addEventListener('click', () => launchQuickLocalGame('alalay', 'parejas'));
       document.getElementById('quick-tripleta-solo').addEventListener('click', () => launchQuickLocalGame('tripleta', 'individual'));
 
-      // Crear Sala P2P
+      // Crear Sala P2P (siempre abre Sala de Espera con QR para invitar jugadores en Alalay, Tripleta o Clásico)
       const handleCreateRoom = (asTvSpectator) => {
         appState.localMode = false;
         appState.isHost = true;
@@ -2401,7 +2618,8 @@
 
         appState.players = [];
         if (!asTvSpectator) {
-          const hostName = document.getElementById('host-name-input').value.trim() || 'Jugador 1';
+          const rawHostName = document.getElementById('host-name-input').value.trim();
+          const hostName = rawHostName.length > 0 ? rawHostName : 'Jugador 1';
           appState.players.push({
             id: appState.localPlayerId,
             name: hostName,
@@ -2478,8 +2696,7 @@
       });
 
       const copyRoomUrl = () => {
-        const baseUrl = window.location.href.split('?')[0];
-        const link = `${baseUrl}?room=${encodeURIComponent(appState.roomCode)}`;
+        const link = getInviteUrlForRoom(appState.roomCode);
         const temp = document.createElement('textarea');
         temp.value = link;
         document.body.appendChild(temp);
